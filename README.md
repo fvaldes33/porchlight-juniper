@@ -113,7 +113,7 @@ Site settings (the access mode, home networks, the caregiver guide and its code,
 | `DB` | D1 binding | Settings and stays. Created on the first deploy; schema in `app/db/schema.ts`. |
 | `CONTENT_BUCKET` | R2 binding | Where the guides and photos live. |
 | `AI` | Workers AI binding | The assistants. Remove the `ai` block or set `ASK_ASSISTANT=off` to turn them off. |
-| `AI_MODEL` | var | Any Workers AI model with tool calling. Default `@cf/zai-org/glm-5.3`. |
+| `AI_MODEL` | var | The model for all three assistants. A Workers AI model with tool calling (default `@cf/zai-org/glm-5.3`), or a catalog model such as `anthropic/claude-haiku-5.5` or `openai/gpt-6-luna` (see [Choosing a model](#choosing-a-model)). |
 | `AI_GATEWAY_ID` | var | Route the assistants through an [AI Gateway](https://developers.cloudflare.com/ai-gateway/) for logs, caching and spend limits. |
 | `ASK_LIMITER`, `PIN_LIMITER` | rate limit bindings | Per-IP limits for the assistants (20/min) and PIN attempts (10/min per area). |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | var, secret | Optional [Turnstile](https://developers.cloudflare.com/turnstile/) on the PIN forms. Worth it in the link and public modes. With it on, unlocking needs JavaScript. |
@@ -144,7 +144,7 @@ Don't put door or alarm codes in the guest guide. Put them in the caregiver guid
 
 ## Ask the house
 
-The assistant answers from your guide only. It runs on Workers AI, so there's no API key and it's billed to your Cloudflare account, with a free daily allowance. An answer takes a few seconds.
+The assistant answers from your guide only. By default it runs on Workers AI, so there's no API key and it's billed to your Cloudflare account, with a free daily allowance. An answer takes a few seconds.
 
 How it works (adapted from a generative-canvas pattern):
 
@@ -154,6 +154,20 @@ How it works (adapted from a generative-canvas pattern):
 4. The page is rendered with the guide's own components, and the chat stays beside it (a dock on desktop, a bottom sheet on phones).
 
 The guest assistant (`/ask`) only ever sees the guest guide. The caregiver assistant (`/caregiver/ask`) sees both, and only after the caregiver PIN.
+
+### Choosing a model
+
+"Ask the house", the editor's assistant and the setup interview all use one model, set by `AI_MODEL`.
+
+- **Leave it unset** for `@cf/zai-org/glm-5.3` on Workers AI. It handles the tools well and fits in the free daily allowance.
+- **Any other Workers AI model** with tool calling works too: give its `@cf/...` id.
+- **Claude, GPT, Gemini and the rest** of [Cloudflare's model catalog](https://developers.cloudflare.com/ai/models/) work through the same `AI` binding: set `AI_MODEL` to the catalog name, for example `anthropic/claude-haiku-5.5` or `openai/gpt-6-luna`. These go through [AI Gateway](https://developers.cloudflare.com/ai-gateway/) and are paid from your account's [Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/) credits (the provider's price plus a 5% fee on credit purchases), so there's still no provider API key. Load credits under **AI Gateway** in the dashboard first; without them every answer fails with "Insufficient unified billing credits" in the Worker's logs. Requests use your account's `default` gateway unless `AI_GATEWAY_ID` names another.
+
+Set it in your copy's `wrangler.jsonc`, so every deploy keeps it (a variable added only in the dashboard is replaced on the next deploy):
+
+```jsonc
+"vars": { "AI_MODEL": "anthropic/claude-haiku-5.5" }
+```
 
 ## Security model
 

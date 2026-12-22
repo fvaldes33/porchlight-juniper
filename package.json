@@ -20,6 +20,8 @@
     "lint": "oxlint --deny-warnings app workers test"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4",
+    "@ai-sdk/openai": "^4",
     "@ai-sdk/react": "^4.0.213",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",

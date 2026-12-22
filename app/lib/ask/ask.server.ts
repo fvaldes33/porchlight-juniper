@@ -1,7 +1,7 @@
 /**
  * POST handler behind /ask (guest) and /caregiver/ask (caregiver): the house
- * assistant. Plain streamText + tools on Workers AI (optionally through an AI
- * Gateway), streamed as an AI SDK UI message stream.
+ * assistant. Plain streamText + tools on Workers AI (or a catalog model
+ * through AI Gateway, see `assistantModel`), streamed as an AI SDK UI message stream.
  *
  * Guards, in order: method, same-origin, JSON body size, rate limit, message
  * shape/count/length, then the caller's knowledge (the route decides which
@@ -17,6 +17,8 @@ import {
   validateUIMessages,
 } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
+import { anthropic } from "workers-ai-provider/anthropic";
+import { openai } from "workers-ai-provider/openai";
 
 import { ASK_LIMITS } from "~/content/schema";
 import { isCrossSite } from "../pin-gate.server";
@@ -47,9 +49,20 @@ export function isHouseAssistantOn(env: AskEnv, settings: Pick<Settings, "assist
   return isAskEnabled(env) && settings.assistant.enabled;
 }
 
-/** The Workers AI model every assistant uses (AI_MODEL, optionally through AI_GATEWAY_ID). */
+/**
+ * The model every assistant uses: AI_MODEL, optionally through AI_GATEWAY_ID.
+ * A Workers AI id (`@cf/...`) runs on Workers AI; a catalog slug
+ * (`anthropic/claude-...`, `openai/gpt-...`, `google/gemini-...`) goes
+ * through AI Gateway on the same binding, paid with the account's Unified
+ * Billing credits, no provider key. The plugins read each vendor's own reply
+ * format (Anthropic's is passed through as is; the rest arrive OpenAI-shaped).
+ */
 export function assistantModel(ai: Ai, env: Pick<AskEnv, "AI_MODEL" | "AI_GATEWAY_ID">) {
-  const workersai = createWorkersAI({ binding: ai, ...(env.AI_GATEWAY_ID ? { gateway: { id: env.AI_GATEWAY_ID } } : {}) });
+  const workersai = createWorkersAI({
+    binding: ai,
+    providers: [openai, anthropic],
+    ...(env.AI_GATEWAY_ID ? { gateway: { id: env.AI_GATEWAY_ID } } : {}),
+  });
   return workersai(env.AI_MODEL?.trim() || DEFAULT_ASK_MODEL);
 }
 

@@ -9,7 +9,7 @@
  * the editor as unsaved changes; nothing is written until the admin presses
  * Save. Photos are never touched.
  */
-import { generateText, stepCountIs, tool } from "ai";
+import { generateText, InvalidToolInputError, NoSuchToolError, stepCountIs, tool, ToolChoiceViolationError } from "ai";
 import * as z from "zod";
 
 import { ICON_NAMES } from "~/content/icons";
@@ -193,6 +193,7 @@ function systemPrompt(guides: Guides): string {
     "Rules:",
     "- Keep their voice: short, friendly, practical. Section bodies are Markdown: ### headings, - lists, - [ ] checklists, **bold**. No raw HTML.",
     "- updateSection.body and setQuickFacts.facts REPLACE what's there: include everything that should remain.",
+    "- When the change touches something a section already says, fix every place that says it: its summary, its body AND its quick facts (setQuickFacts with the full corrected list). Drop facts the change makes wrong; a guide that says two different things is worse than a short one.",
     "- Codes, door/alarm codes, kids' and medical details belong in the caregiver guide, never the guest guide.",
     "- Only use section ids that exist (or new lowercase-slug ids for addSection). Never invent facts the owner didn't give you; if something is unknown, leave it out.",
     "- Don't touch photos (they aren't yours to edit).",
@@ -237,7 +238,16 @@ export async function handleAssist(request: Request, env: AssistEnv): Promise<Re
   const model = assistantModel(env.AI, env);
   const system = systemPrompt(current);
 
-  const outcome = await draftWithRetry(model, system, ask, current);
+  let outcome: DraftOutcome;
+  try {
+    outcome = await draftWithRetry(model, system, ask, current);
+  } catch (error) {
+    // The model couldn't be reached or refused the call (no credits for a
+    // catalog model, an outage, a wrong AI_MODEL): the reason goes to the
+    // Worker's logs, the editor gets a plain message.
+    console.error("assist: model call failed", error);
+    return Response.json({ error: "The assistant isn't available right now. Try again in a minute." }, { status: 502 });
+  }
   if (!outcome.ok) {
     return Response.json({ error: "The assistant couldn't draft that. Try saying it another way, or in smaller steps." }, { status: 422 });
   }
@@ -270,8 +280,12 @@ export const describeIssues = (issues: readonly { path: PropertyKey[]; message: 
     .map((i) => `${i.path.map(String).join(".") || "input"}: ${i.message}`)
     .join("; ");
 
-async function draftOnce(model: Model, system: string, prompt: string, current: Guides): Promise<DraftOutcome> {
-  const result = await generateText({
+/** The model answered, but not with a usable proposeChanges call: worth one retry. */
+const isBadToolCall = (error: unknown) =>
+  ToolChoiceViolationError.isInstance(error) || NoSuchToolError.isInstance(error) || InvalidToolInputError.isInstance(error);
+
+const requestProposal = (model: Model, system: string, prompt: string) =>
+  generateText({
     model,
     system,
     prompt,
@@ -280,6 +294,15 @@ async function draftOnce(model: Model, system: string, prompt: string, current: 
     stopWhen: stepCountIs(1),
     maxOutputTokens: 6000,
   });
+
+async function draftOnce(model: Model, system: string, prompt: string, current: Guides): Promise<DraftOutcome> {
+  let result: Awaited<ReturnType<typeof requestProposal>>;
+  try {
+    result = await requestProposal(model, system, prompt);
+  } catch (error) {
+    if (isBadToolCall(error)) return { ok: false, reason: "answer with one proposeChanges call, not text" };
+    throw error;
+  }
   const call = result.toolCalls.find((c) => c.toolName === "proposeChanges");
   if (!call) return { ok: false, reason: "no proposeChanges call" };
   const proposal = ProposalSchema.safeParse(call.input);

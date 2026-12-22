@@ -102,6 +102,34 @@ describe("handleAssist guards (before any model call)", () => {
   });
 });
 
+describe("handleAssist when the model misbehaves", () => {
+  const ok = { request: "Add a laundry section", draft: guides };
+
+  test("an answer without a proposeChanges call is retried once, then refused (422)", async () => {
+    let calls = 0;
+    // A Workers AI binding that only ever answers in prose.
+    const chatty = { run: async () => ((calls += 1), { response: "Sure, I can help with that!" }) } as unknown as Ai;
+    const res = await handleAssist(assist(ok), { AI: chatty });
+    expect(res.status).toBe(422);
+    expect(calls).toBe(2);
+  });
+
+  test("a model that can't be reached is a 502 with a plain message, not a crash", async () => {
+    const broken = {
+      run: async () => {
+        throw new Error("Insufficient unified billing credits");
+      },
+    } as unknown as Ai;
+    const originalError = console.error;
+    console.error = () => {};
+    const res = await handleAssist(assist(ok), { AI: broken });
+    console.error = originalError;
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toBe("The assistant isn't available right now. Try again in a minute.");
+  });
+});
+
 describe("POST /admin/assist route", () => {
   const env = { ...baseEnv, AI: fakeAi, ASK_ASSISTANT: "off" };
   const context = new RouterContextProvider(new Map([[cloudflareContext, { env: env as unknown as Env, ctx: {} as ExecutionContext }]]));

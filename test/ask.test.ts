@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { defaultCaregiverGuide } from "../app/content/caregiver.server";
 import { defaultGuestGuide } from "../app/content/guest.server";
-import { handleAsk, isAskEnabled, type AskEnv } from "../app/lib/ask/ask.server";
+import { assistantModel, handleAsk, isAskEnabled, type AskEnv } from "../app/lib/ask/ask.server";
 import { guideText, type HouseKnowledge } from "../app/lib/ask/knowledge.server";
 import { resolveCanvas } from "../app/lib/ask/resolve.server";
 import { ASK_LIMITS } from "../app/content/schema";
@@ -41,6 +41,25 @@ describe("isAskEnabled", () => {
     expect(isAskEnabled(env({ ASK_ASSISTANT: "off" }))).toBe(false);
     expect(isAskEnabled(env({ ASK_ASSISTANT: " OFF " }))).toBe(false);
     expect(isAskEnabled(env({ ASK_ASSISTANT: "on" }))).toBe(true);
+  });
+});
+
+/** Which AI SDK provider and model id an AI_MODEL value ends up on. */
+const route = (AI_MODEL?: string) => {
+  const model = assistantModel(fakeAi, { AI_MODEL }) as { provider: string; modelId: string };
+  return [model.provider, model.modelId];
+};
+
+describe("assistantModel", () => {
+  test("defaults to the Workers AI model", () => {
+    expect(route()).toEqual(["workersai.chat", "@cf/zai-org/glm-5.3"]);
+    expect(route("  ")).toEqual(["workersai.chat", "@cf/zai-org/glm-5.3"]);
+  });
+
+  test("a catalog slug goes through AI Gateway with its vendor's reply format", () => {
+    expect(route("anthropic/claude-haiku-5.5")).toEqual(["anthropic.messages", "claude-haiku-5.5"]);
+    expect(route("openai/gpt-6-luna")).toEqual(["openai.chat", "gpt-6-luna"]);
+    expect(route("@cf/meta/llama-4-scout-17b-16e-instruct")[0]).toBe("workersai.chat");
   });
 });
 
