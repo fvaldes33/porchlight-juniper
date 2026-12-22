@@ -1,0 +1,65 @@
+# Guardrails
+
+Rules for Claude Code and any other coding agent working in this repo. Read this before you change anything. Follow it until you're done.
+
+## 1. Keep every check green
+
+Run all five before you finish any task, including small ones. Run them again after your last edit. **All five must pass with 0 errors and 0 warnings.**
+
+```sh
+bun run typecheck     # wrangler types + react-router typegen + tsc --noEmit
+bun run lint          # oxlint --deny-warnings app workers test (.oxlintrc.json)
+bunx react-doctor .   # or: npx -y react-doctor@latest .
+bun test              # unit + SSR tests (some bundle checks need build/client, so build first)
+bun run build         # production build (client + Worker)
+```
+
+- The order that works best is `typecheck → lint → build → test → react-doctor`. The client-bundle leak test in `test/render.test.tsx` only runs when `build/client` exists.
+- Treat a warning as a failure. Fix the code, not the config. Only suppress a rule when it is genuinely a false positive or a deliberate trade-off. Scope the suppression as narrowly as you can, give the reason inline, and list it under "Current suppressions" below.
+- **react-doctor privacy:** by default it sends the project name and score to its score API, and the supply-chain scan sends dependency names to Socket.dev. Use `bunx react-doctor . --no-score` for iteration runs. Its diagnostics dump goes to the system temp dir unless you pass `--output-dir <dir inside the repo>`. Delete that dir afterwards.
+- react-doctor scans generated folders too (`build/`, Vite caches). Run it on a clean tree, without stray temp/cache dirs of your own.
+- Never claim a check is green without running it. Quote the real output.
+
+### Current suppressions (keep this list up to date)
+
+| Where | What | Why |
+| --- | --- | --- |
+| `app/components/lock-screen.tsx` | `oxlint-disable-next-line jsx-a11y/no-autofocus` | The PIN screen does one thing: its labelled code input is the only control, so focusing it is the expected behavior. |
+| `.oxlintrc.json` (test override) | `eslint/no-await-in-loop: off` for `test/**` | Test cases run one after another on purpose (shared fake bucket and cookie state, readable failures). |
+| `.oxlintrc.json` | `import/no-unassigned-import` allows `**/*.css` | Side-effect CSS imports (`app.css`, fonts) are how Vite loads stylesheets. |
+| `doctor.config.json` | `react-doctor/artifact-env-leak` ignored for `build/server/**` only | That file is the Worker's server sourcemap. It holds env var *names* from server code, never values. It is uploaded only to Cloudflare's private source-map store (`upload_source_maps`, which `observability` turns on) and never served. `build/client` stays fully scanned. |
+
+## 2. Security invariants (never weaken these)
+
+Changing one of these is a design decision for the owner, not a refactor. If a task needs it, say so and update this section in the same change.
+
+1. **Guide content stays on the server.** Seed content lives only in `app/content/*.server.ts`, and the R2 store in `app/lib/*.server.ts`. Never import a `.server.ts` module from client code. Never put content in `schema.ts`, `canvas.ts`, `icons.ts`, components, or `public/`. Locked caregiver/admin responses (HTML and `.data`) carry `{ unlocked: false }` and no guide content (a locked page may carry public configuration, such as the Turnstile site key). `build/client` must contain **0** seed strings (`test/render.test.tsx` checks this after a build; it's case-sensitive and also catches generic words that happen to be seed ids, like "checkout").
+2. **`.server.ts` is the boundary.** Secrets, R2, D1, session signing, and loader/action logic go in `*.server.ts`. Shared client/server modules (`app/content/schema.ts`, `app/content/canvas.ts`, `app/lib/pin-form.ts`, `app/lib/stay-form.ts`, `app/lib/settings-form.ts`, `app/lib/ip.ts`) hold only schemas, types, limits and pure helpers. Table definitions (`app/lib/*.sql.ts`) are imported only by `*.server.ts` modules, `app/db/` and tests. Client code imports `canvas.ts` as types only, so the model-facing descriptions never ship.
+3. **Access is decided first, for every request, assets included.** `wrangler.jsonc` keeps `assets.run_worker_first: true`, and `workers/app.ts` runs `guardedFetch` before ASSETS or React Router. The access mode and home networks are settings in D1 (`app/lib/settings.server.ts`; before the first save, the legacy `ACCESS_MODE`/`ALLOWED_IPS` variables): `network` (default; the home networks), `invite` (the home networks or a cookie for a stay that is open right now) or `public`. Nothing opens until setup is finished (`setup_complete`), whatever the mode. Otherwise the only ways in are `ipGateExemption` (`workers/ip-gate.ts`): exactly `/admin`, `/admin/` (GET/HEAD/POST), `/admin.data` (GET/HEAD), `/admin/media/img_<16 [a-z0-9]>` (GET/HEAD), `/admin/assist` and `/admin/interview` (POST), single files directly under `/assets/`, and `/favicon*.{svg,ico,png}` (GET/HEAD), matched on the normalized `pathname` of canonical URLs only; plus, in `invite` mode after setup, `GET /join/<id>.<sig>`, which the guard answers itself. Exempt static files are served from ASSETS only. Never exempt anything that returns guide content without its own session check. Everything fails closed: no home networks means nobody from home; settings that can't be read mean 503 for everything but the exemptions. The dev bypass is compile-time: only a `react-router dev` build (`import.meta.env.DEV`) skips the check, and `DEV_BYPASS_IP_GATE=false` turns it back on there; production builds never read it.
+4. **Stays (invite mode) store nothing secret.** Links are `HMAC(SESSION_SECRET, id)`; the `stay_session` cookie is signed over id and expiry and is re-checked against D1 on every request, so revoking works at once. A stay is open from the day before check-in to the day after check-out (UTC). Stay management needs an admin session.
+5. **Admin and caregiver roles stay isolated.** Each area has its own PIN (the caregiver code in D1 as salted PBKDF2-SHA256, or the legacy `CAREGIVER_PIN` before the import; `ADMIN_PIN` always a Worker secret), signed-cookie scope, cookie name, and `Path` (`cg_session` + `Path=/caregiver`, `admin_session` + `Path=/admin`). A caregiver session never unlocks `/admin`, and vice versa. Caregiver sessions are signed over a fingerprint of the stored code, so changing it signs caregivers out. The caregiver guide is opt-in: switched off (or no code) means every caregiver route is a 404 and the UI doesn't mention it. A PIN without `SESSION_SECRET` means 503 (fail closed). Same for `ADMIN_PIN`.
+6. **PIN forms resist guessing.** Every unlock attempt counts against `PIN_LIMITER` (per area and IP, 429 when over) and, when both Turnstile keys are set, must pass Turnstile, before the PIN is compared in constant time. Lock is never limited.
+7. **Optional Cloudflare Access on /admin.** With `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` set, the guard requires a valid Access JWT (RS256, team keys, issuer, audience, expiry) on every request a router could treat as `/admin` (decoded, case-insensitive, slashes collapsed), on the home network too.
+8. **Forms are real HTML posts.** PIN unlock/lock, the admin save, the stay forms and the settings/setup forms are `method="post"` forms with `action` and `name` attributes. Unlock and lock work without JavaScript (unless Turnstile is on). Because the cookies are Path-scoped, these posts stay full document requests to `/caregiver` or `/admin`. Server-side zod validation is authoritative; client validation is UX only.
+9. **Headers on every response:** `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and **`Referrer-Policy: same-origin`**. Don't switch to `no-referrer`: browsers would then send `Origin: null` on the PIN posts, and unlock fails. Production documents get the nonce CSP (no `unsafe-eval`, so zod runs with `z.config({ jitless: true })`). The CSP allows `challenges.cloudflare.com` only while Turnstile is configured.
+10. **Section photos follow their guide's access rule.** Photos live in the bucket under `media/<img id>` (`app/lib/media.server.ts`). `/media/:id` serves only photos the guest guide references, `/caregiver/media/:id` needs a caregiver session and serves only caregiver photos, `/admin/media/:id` needs an admin session. Every photo is `image/jpeg` with `Content-Security-Policy: default-src 'none'; sandbox`. The server re-validates every upload as a JPEG and strips its metadata segments before storing it.
+11. **The house assistant only knows what the asker may read.** `/ask` loads only the guest guide. `/caregiver/ask` loads both guides only after `isCaregiverUnlocked`. The model never writes codes, numbers or addresses onto the board: it sends pointer blocks (`wifi`, `facts`, `photos`, `section`, `emergency`), and `app/lib/ask/resolve.server.ts` fills them from the guide the asker may read; anything else is dropped and reported back to the model. The handler rejects cross-site posts, oversized or malformed bodies and overlong questions, and rate-limits by IP (`ASK_LIMITER`). No `AI` binding or `ASK_ASSISTANT=off` turns it off everywhere.
+12. **The editor's assistant and the setup interview only propose.** `/admin/assist` and `/admin/interview` need an admin session, apply the model's structured edits to a copy of the posted draft, validate the result with the save schemas, and return (or stream) it. They never write to R2; the admin reviews the result and saves it like any other edit. They never touch photos.
+13. **The root of trust stays out of the database.** `SESSION_SECRET`, `ADMIN_PIN`, `TURNSTILE_SECRET_KEY`, the Turnstile site key and the Access settings stay Worker secrets/vars and are never editable in `/admin`, so the admin PIN alone can't weaken the hardening. Settings that are stored (mode, networks, caregiver guide and code, assistant switch) are changed only by admin-session posts with server-side zod validation, and the PIN hash never reaches a loader response.
+14. Keep the R2 fallback to the seed defaults, the dynamic sections, the sidebar docs layout, and the 401/503/redirect behavior of the PIN flows.
+
+## 3. Conventions
+
+- **Forms:** use react-hook-form + `@hookform/resolvers/zod` wired straight to the zod schemas, with the shadcn Form components (`app/components/ui/form.tsx`). Use `useFieldArray` for lists. @dnd-kit reorders lists with field-array ids and `move()`. Server issues are passed through `useForm({ errors })` so they render in `FormMessage`, during SSR too.
+- **Dev server internals:** under `react-router dev`, @cloudflare/vite-plugin sends *every* request to the Worker first (`run_worker_first`). In dev the `ASSETS` binding is Vite itself. `serveAssetOr(..., { dev: import.meta.env.DEV })` forwards Vite URLs (`/@vite/*`, `/@id/*`, `/@fs/*`, `/node_modules/*`, the HMR ping) to it, after the access check. So in dev, a browser that doesn't pass the access check gets unstyled pages even on exempt paths like `/admin` (Vite serves CSS and JS from non-`/assets/` URLs); production is fine. Don't "fix" dev by loosening `run_worker_first`.
+- **Database:** Drizzle on D1. One `*.sql.ts` table file per domain next to its logic (`app/lib/settings.sql.ts`, `app/lib/stays.sql.ts`), re-exported from `app/db/schema.ts`; get a client with `database(env.DB)` (`app/db/index.server.ts`). Change a table, then `bun run db:generate` and commit the new file in `drizzle/`; wrangler applies it (`bun run dev`, `bun run deploy`). Never write SQL strings for tables or a migration runner of your own. Tests use a real local D1 (`test/d1.ts`, wrangler's `getPlatformProxy` + Drizzle's `migrate`).
+- **Don't hand-roll what a library already does.** IP parsing is ipaddr.js, ids are nanoid, cookies are `cookie`, AI streaming is the AI SDK. Check `package.json` and the existing modules before writing a helper.
+- **Named awaits:** an `await` stands alone (`const unlocked = await isAdminUnlocked(...)`), never inside a condition, an argument, a member access, a template or a ternary. `lint/named-await.js` enforces it (oxlint JS plugin; tests are exempt).
+- **UI work:** apply the `frontend-design` and `vercel-react-best-practices` skills. Keep the design consistent with the existing theme in `app/app.css`.
+
+## 4. Process rules
+
+- The owner may have `react-router dev` running on port 5173. **Never kill, restart, or otherwise interfere with it or its workerd children.** Use other ports for your own servers. Record the PIDs you start and stop only those PIDs by number. Never run broad `pkill`/`killall`.
+- If you run your own dev or preview server, give it its own Vite `cacheDir` and miniflare `persistState`. Otherwise it rewrites the owner's `node_modules/.vite` and local R2 data under `.wrangler/state`.
+- Work only inside this repo. Remove every temp file or dir you create before finishing.
+- Don't commit, push, create remotes, or deploy unless the owner asks. A dry run is fine.

@@ -1,0 +1,73 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "porchlight-juniper",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-12-15",
+  "observability": {
+    "enabled": true
+  },
+
+  // The Worker runs BEFORE static assets, so the access check in workers/app.ts
+  // also covers the built JS/CSS under /assets/*. The Worker hands asset
+  // requests to the ASSETS binding only after the check lets them through. The assets
+  // directory (build/client) is filled in by @cloudflare/vite-plugin at build time.
+  "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  // Private R2 bucket with the live guide content (guest.json, caregiver.json)
+  // and photos, edited at /admin. The Deploy button creates it; by hand:
+  //   bunx wrangler r2 bucket create porchlight-content
+  // Local dev uses Miniflare's local R2 automatically (stored under .wrangler/).
+  // Until the first save from /admin, the defaults in app/content/*.server.ts are shown.
+  "r2_buckets": [
+    { "binding": "CONTENT_BUCKET", "bucket_name": "porchlight-content","preview_bucket_name": "porchlight-content" }
+  ],
+
+  // "Ask the house" assistant: Workers AI (no API key; billed to the account,
+  // with a free daily allowance). Remove this block, or set the ASK_ASSISTANT
+  // var to "off", to turn the assistant off. Optional vars: AI_MODEL (any
+  // tool-calling Workers AI model) and AI_GATEWAY_ID (route calls through an
+  // AI Gateway for logs, caching and spend limits).
+  "ai": { "binding": "AI" },
+
+  // The database: settings (access, home networks, caregiver PIN) and stays.
+  // Schema: app/db/schema.ts (Drizzle). Migrations: drizzle/ (drizzle-kit),
+  // applied by `bun run deploy` and `bun run dev` (wrangler d1 migrations).
+  // No database_id: the first deploy creates the database and fills it in.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "porchlight", "migrations_dir": "drizzle","database_id": "bb097c01-fa7e-4c3d-8f3e-f2c1cac0e11d" }
+  ],
+
+  // Rate limits (per client IP, per Cloudflare location): the assistant and
+  // the PIN forms. namespace_id is any number unique within the account.
+  "ratelimits": [
+    { "name": "ASK_LIMITER", "namespace_id": "4101", "simple": { "limit": 20, "period": 60 } },
+    { "name": "PIN_LIMITER", "namespace_id": "4102", "simple": { "limit": 10, "period": 60 } }
+  ],
+
+  // Custom domain (optional): add it in the dashboard (Workers & Pages →
+  // porchlight → Settings → Domains & Routes). Deploys never remove it, since
+  // this file lists no routes. Or list it here in your own copy:
+  //   "routes": [{ "pattern": "guide.example.com", "custom_domain": true }],
+
+  // Keeps https://porchlight.<your-subdomain>.workers.dev working. Once the
+  // custom domain is live you may set this to false so the custom domain is
+  // the only entry point.
+  "workers_dev": true
+
+  // Who can open the guide, the home networks, the caregiver guide and the
+  // assistant switch are NOT set here: they live in the database and are
+  // edited in /admin (the setup wizard, then Settings).
+  //
+  // Secrets (the Deploy to Cloudflare button asks for these; by hand:
+  // `bunx wrangler secret put <NAME>`):
+  //   SESSION_SECRET        signs every cookie (32+ random characters)
+  //   ADMIN_PIN             opens /admin
+  //   TURNSTILE_SECRET_KEY  optional, with the TURNSTILE_SITE_KEY var
+  // Optional vars (add a "vars" block): TURNSTILE_SITE_KEY,
+  // ACCESS_TEAM_DOMAIN + ACCESS_AUD (Cloudflare Access on /admin), AI_MODEL,
+  // AI_GATEWAY_ID, ASK_ASSISTANT ("off"). See README.md → Configuration.
+  // For local dev, copy .dev.vars.example to .dev.vars.
+}

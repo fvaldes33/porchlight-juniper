@@ -1,0 +1,10 @@
+# The Worker's secrets. Local dev: copy this file to .dev.vars (git-ignored).
+# The Deploy to Cloudflare button asks for each of these.
+# Everything else (who can open the guide, home networks, the caregiver
+# guide) is set up in /admin after the first deploy.
+
+# Signs every session cookie. 32+ random characters: openssl rand -hex 32
+SESSION_SECRET=dev-only-change-me-to-32-random-characters
+
+# Opens /admin, where you set up and edit the guide.
+ADMIN_PIN=change-me

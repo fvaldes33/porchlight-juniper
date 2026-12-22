@@ -1,0 +1,9 @@
+// The bindings the tests run against (test/d1.ts): just the database, in
+// memory. Kept apart from wrangler.jsonc so tests never read .dev.vars or
+// reach remote bindings like Workers AI.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "porchlight-test",
+  "compatibility_date": "2026-12-15",
+  "d1_databases": [{ "binding": "DB", "database_name": "porchlight-test", "migrations_dir": "../drizzle" }]
+}

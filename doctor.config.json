@@ -1,0 +1,10 @@
+{
+  "ignore": {
+    "overrides": [
+      {
+        "files": ["build/server/**"],
+        "rules": ["react-doctor/artifact-env-leak"]
+      }
+    ]
+  }
+}

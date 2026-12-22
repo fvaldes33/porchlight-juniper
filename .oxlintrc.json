@@ -1,0 +1,65 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Fast lint for app/, workers/ and test/ (run: `bun run lint`; warnings fail the run).
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import", "promise"],
+  // House style: an awaited value gets a name before it's used (lint/named-await.js).
+  "jsPlugins": ["./lint/named-await.js"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "settings": {
+    "react": { "version": "19" }
+  },
+  "rules": {
+    "named-await/no-inline-await": "error",
+    // React 19 + automatic JSX runtime
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/jsx-key": "error",
+    "react/no-array-index-key": "warn",
+    "react/jsx-no-target-blank": "error",
+    "react/no-danger": "error",
+    "react/self-closing-comp": "warn",
+    // Accessibility (forms, PIN screens, admin editor)
+    "jsx-a11y/alt-text": "error",
+    "jsx-a11y/anchor-is-valid": "error",
+    "jsx-a11y/aria-props": "error",
+    "jsx-a11y/aria-proptypes": "error",
+    "jsx-a11y/aria-role": "error",
+    "jsx-a11y/label-has-associated-control": "warn",
+    "jsx-a11y/no-autofocus": "warn",
+    "jsx-a11y/role-has-required-aria-props": "error",
+    // TypeScript hygiene
+    "typescript/no-explicit-any": "warn",
+    "typescript/consistent-type-imports": "warn",
+    "typescript/no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }],
+    "eqeqeq": ["error", "smart"],
+    "no-var": "error",
+    "prefer-const": "warn",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "warn",
+    // Side-effect CSS imports (app.css, fonts) are how Vite loads stylesheets.
+    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }],
+    "promise/no-return-wrap": "error"
+  },
+  "overrides": [
+    {
+      "files": ["test/**"],
+      "rules": {
+        "typescript/no-explicit-any": "off",
+        // Test cases run sequentially on purpose (shared fake bucket / cookie state, readable failures).
+        "eslint/no-await-in-loop": "off",
+        // `expect(await …)` is how assertions read (SafetyRadar's lint skips tests too).
+        "named-await/no-inline-await": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["build/**", ".react-router/**", "worker-configuration.d.ts", "node_modules/**"]
+}
