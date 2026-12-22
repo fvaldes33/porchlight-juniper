@@ -8,7 +8,7 @@
  * Each row subscribes only to its own slice of the form (useWatch /
  * useFormState by path), so typing in one section doesn't re-render the rest.
  */
-import { memo, useCallback, useId, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useId, useState } from "react";
 import {
   closestCenter,
   DndContext,
@@ -35,13 +35,24 @@ import { cn } from "~/lib/utils";
 import { SectionIcon, iconElement } from "../section-icon";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
+import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
-import { Textarea } from "../ui/textarea";
 import { emptyFact, emptySection, slugify, uniqueId, type AdminFormValues, type GuideTab } from "./draft";
 import { TextField } from "./field";
 import { PhotosEditor } from "./photos-editor";
+import { BodyEditorFrame } from "./rich-text/frame";
+
+// The editor (Tiptap + ProseMirror) loads the first time a section opens.
+const BodyEditor = lazy(() => import("./rich-text/body-editor"));
+
+function BodyEditorLoading() {
+  return (
+    <div className="overflow-hidden rounded-lg border border-input">
+      <BodyEditorFrame />
+    </div>
+  );
+}
 
 type DndSensors = ReturnType<typeof useSensors>;
 
@@ -297,23 +308,25 @@ const SortableSection = memo(function SortableSection({
             name={`${base}.body`}
             render={({ field, fieldState }) => (
               <FormItem className="gap-1.5">
-                <FormLabel>Body (Markdown)</FormLabel>
-                <FormControl>
-                  <Textarea
-                    ref={field.ref}
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    rows={Math.min(18, Math.max(6, field.value.split("\n").length + 1))}
-                    className="font-mono text-[0.85rem] leading-relaxed"
-                  />
-                </FormControl>
+                <FormLabel>Body</FormLabel>
+                <Suspense fallback={<BodyEditorLoading />}>
+                  <FormControl>
+                    <BodyEditor
+                      ref={field.ref}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      disabled={field.disabled}
+                      aria-label="Body"
+                    />
+                  </FormControl>
+                </Suspense>
                 {fieldState.error ? (
                   <FormMessage className="text-xs font-medium" />
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Supports ### headings, **bold**, - lists, - [ ] checklists, tables and [links](https://…). HTML is not rendered.
-                  </p>
+                  <FormDescription className="text-xs">
+                    Markdown shortcuts work as you type: ## or ### for headings, - for a list, [ ] for a checklist.
+                  </FormDescription>
                 )}
               </FormItem>
             )}

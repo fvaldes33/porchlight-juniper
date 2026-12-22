@@ -12,7 +12,7 @@
 - **Three ways in.** Only your home Wi-Fi, a private link per guest stay that expires on check-out, or fully public.
 - **Photos.** Drop "where's the breaker panel" photos into any section. They're resized in the browser and their location data is removed before upload.
 - **A printable welcome sign.** Two QR codes for the fridge: join the Wi-Fi, then open the guide.
-- **Edit everything at `/admin`, or just say what changed.** Sections, Markdown, quick facts (tap to call, tap to copy), drag to reorder. Or type "we got a new espresso machine: …" and the assistant drafts the edit into the editor for you to review and save.
+- **Edit everything at `/admin`, or just say what changed.** Sections in a rich-text editor (stored as Markdown), quick facts (tap to call, tap to copy), drag to reorder. Or type "we got a new espresso machine: …" and the assistant drafts the edit into the editor for you to review and save.
 
 <table>
 <tr>
@@ -129,7 +129,7 @@ For local development, copy `.dev.vars.example` to `.dev.vars`.
 
 Open `/admin` and enter the admin PIN. The sidebar has four views:
 
-- **Edit guide.** Guest and caregiver tabs: titles, Wi-Fi, the emergency address, and sections. Each section has a title, URL id, icon, summary, a Markdown body (`### headings`, lists, `- [ ]` checklists, tables, links; raw HTML is never rendered), quick facts, and photos. Drag sections and facts to reorder them. **Save changes** validates everything on the server and goes live right away; if something is wrong, nothing is saved and the problems are highlighted.
+- **Edit guide.** Guest and caregiver tabs: titles, Wi-Fi, the emergency address, and sections. Each section has a title, URL id, icon, summary, a body you edit in a rich-text editor with a small toolbar and Markdown shortcuts (headings, lists, checklists, links; tables keep working). It's stored as Markdown, and raw HTML is never rendered, quick facts, and photos. Drag sections and facts to reorder them. **Save changes** validates everything on the server and goes live right away; if something is wrong, nothing is saved and the problems are highlighted.
 - **Stays.** Private links for the "Home network + private links" mode.
 - **Welcome sign.** A printable page with a Wi-Fi QR code (phones offer to join) and a QR code for the guide, or for one stay's private link.
 - **Settings.** Who can open the guide, home networks, the caregiver guide and its code, the assistant switch.
