@@ -22,6 +22,8 @@ export const settings = sqliteTable(
     caregiverPinSalt: text("caregiver_pin_salt"),
     caregiverPinIterations: integer("caregiver_pin_iterations"),
     assistantEnabled: integer("assistant_enabled", { mode: "boolean" }).notNull().default(true),
+    /** One of ASSISTANT_MODELS; null means the default. */
+    assistantModel: text("assistant_model"),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [

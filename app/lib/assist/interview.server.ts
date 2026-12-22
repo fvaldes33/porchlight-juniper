@@ -178,7 +178,7 @@ export async function handleInterview(request: Request, env: AskEnv, { caregiver
   const tooLong = messages.some((message) => message.role === "user" && userText(message).length > INTERVIEW_LIMITS.answer);
   if (tooLong) return text("That answer is too long. Try it in parts.", 413);
 
-  const model = assistantModel(ai, env);
+  const model = await assistantModel(ai, env);
   const system = systemPrompt(turn.guides, caregiverOn);
   const stream = createUIMessageStream<InterviewUIMessage>({
     execute: async ({ writer }) => {

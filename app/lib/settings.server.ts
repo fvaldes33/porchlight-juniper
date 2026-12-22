@@ -1,6 +1,6 @@
 /**
  * Site settings: who can open the guide, the home networks, the caregiver
- * guide (on/off and its PIN) and the house assistant (on/off). Tables in
+ * guide (on/off and its PIN) and the house assistant (on/off, its model). Tables in
  * settings.sql.ts; edited in /admin (setup wizard and Settings).
  *
  * What is NOT here, on purpose: SESSION_SECRET and ADMIN_PIN (the root of
@@ -27,7 +27,7 @@ import { accessMode, type AccessMode } from "./access.server";
 import { newNetworkId } from "./ids.server";
 import { normalizeEntry, splitAllowList } from "./ip";
 import { base64url, timingSafeEqual } from "./session.server";
-import { SETTINGS_LIMITS } from "./settings-form";
+import { AssistantModelSchema, DEFAULT_ASSISTANT_MODEL, SETTINGS_LIMITS, type AssistantModelId } from "./settings-form";
 import { networks, settings } from "./settings.sql";
 
 export interface SettingsEnv {
@@ -64,7 +64,7 @@ export interface Settings {
   /** Home networks: canonical addresses or ranges (app/lib/ip.ts). */
   networks: Network[];
   caregiver: { enabled: boolean; pin: PinSecret | null };
-  assistant: { enabled: boolean };
+  assistant: { enabled: boolean; model: AssistantModelId };
 }
 
 /** The caregiver guide exists: switched on and it has a PIN. */
@@ -92,7 +92,7 @@ export function settingsFromEnv(env: SettingsEnv): Settings {
     accessMode: accessMode(env),
     networks: envNetworks,
     caregiver: { enabled: pin !== "", pin: pin === "" ? null : { kind: "plain", value: pin } },
-    assistant: { enabled: true },
+    assistant: { enabled: true, model: DEFAULT_ASSISTANT_MODEL },
   };
 }
 
@@ -105,6 +105,12 @@ function pinFromRow(row: SettingsRow): PinHash | null {
   return { kind: "pbkdf2-sha256", hash, salt, iterations };
 }
 
+/** A model no longer on the list (or none) falls back to the default. */
+function storedModel(value: string | null): AssistantModelId {
+  const parsed = AssistantModelSchema.safeParse(value);
+  return parsed.success ? parsed.data : DEFAULT_ASSISTANT_MODEL;
+}
+
 function fromRows(row: SettingsRow, homeNetworks: Network[]): Settings {
   return {
     source: "database",
@@ -112,7 +118,7 @@ function fromRows(row: SettingsRow, homeNetworks: Network[]): Settings {
     accessMode: row.accessMode,
     networks: homeNetworks,
     caregiver: { enabled: row.caregiverEnabled, pin: pinFromRow(row) },
-    assistant: { enabled: row.assistantEnabled },
+    assistant: { enabled: row.assistantEnabled, model: storedModel(row.assistantModel) },
   };
 }
 

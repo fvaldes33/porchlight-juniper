@@ -9,7 +9,7 @@
     "dev": "wrangler d1 migrations apply DB --local && react-router dev",
     "build": "react-router build",
     "preview": "react-router build && vite preview",
-    "deploy": "react-router build && wrangler deploy && wrangler d1 migrations apply DB --remote",
+    "deploy": "react-router build && (wrangler d1 migrations apply DB --remote || true) && wrangler deploy && wrangler d1 migrations apply DB --remote",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",

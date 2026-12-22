@@ -26,6 +26,21 @@ export const ACCESS_MODE_INFO: Record<AccessMode, { label: string; description: 
   public: { label: "Anyone with the address", description: "No network check. The caregiver guide and the editor still need their PINs." },
 };
 
+/**
+ * The models the house assistant can run on, picked in Settings. Only ones
+ * tested with the assistants' tools are listed; AI_MODEL (a Worker var) can
+ * still name any other. The first is the default. Catalog models
+ * ("<vendor>/<model>") go through AI Gateway and spend Unified Billing credits.
+ */
+export const ASSISTANT_MODELS = [
+  { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3 (Workers AI)", paid: false },
+  { id: "openai/gpt-6-luna", label: "GPT-6 Luna (OpenAI)", paid: true },
+  { id: "anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5 (Anthropic)", paid: true },
+] as const;
+export type AssistantModelId = (typeof ASSISTANT_MODELS)[number]["id"];
+export const DEFAULT_ASSISTANT_MODEL: AssistantModelId = ASSISTANT_MODELS[0].id;
+export const AssistantModelSchema = z.enum(ASSISTANT_MODELS.map((model) => model.id) as [AssistantModelId, ...AssistantModelId[]]);
+
 /** The setup wizard's steps, in order (/admin?view=setup&step=…). */
 export const SETUP_STEPS = ["house", "access", "caregiver", "content", "done"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];

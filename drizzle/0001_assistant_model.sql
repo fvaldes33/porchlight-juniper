@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `assistant_model` text;

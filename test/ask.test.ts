@@ -45,21 +45,21 @@ describe("isAskEnabled", () => {
 });
 
 /** Which AI SDK provider and model id an AI_MODEL value ends up on. */
-const route = (AI_MODEL?: string) => {
-  const model = assistantModel(fakeAi, { AI_MODEL }) as { provider: string; modelId: string };
+const route = async (AI_MODEL?: string) => {
+  const model = (await assistantModel(fakeAi, { AI_MODEL })) as unknown as { provider: string; modelId: string };
   return [model.provider, model.modelId];
 };
 
 describe("assistantModel", () => {
-  test("defaults to the Workers AI model", () => {
-    expect(route()).toEqual(["workersai.chat", "@cf/zai-org/glm-5.3"]);
-    expect(route("  ")).toEqual(["workersai.chat", "@cf/zai-org/glm-5.3"]);
+  test("defaults to the Workers AI model", async () => {
+    expect(await route()).toEqual(["workersai.chat", "@cf/zai-org/glm-5.3"]);
+    expect(await route("  ")).toEqual(["workersai.chat", "@cf/zai-org/glm-5.3"]);
   });
 
-  test("a catalog slug goes through AI Gateway with its vendor's reply format", () => {
-    expect(route("anthropic/claude-haiku-5.5")).toEqual(["anthropic.messages", "claude-haiku-5.5"]);
-    expect(route("openai/gpt-6-luna")).toEqual(["openai.chat", "gpt-6-luna"]);
-    expect(route("@cf/meta/llama-4-scout-17b-16e-instruct")[0]).toBe("workersai.chat");
+  test("a catalog slug goes through AI Gateway with its vendor's reply format", async () => {
+    expect(await route("anthropic/claude-haiku-5.5")).toEqual(["anthropic.messages", "claude-haiku-5.5"]);
+    expect(await route("openai/gpt-6-luna")).toEqual(["openai.chat", "gpt-6-luna"]);
+    expect((await route("@cf/meta/llama-4-scout-17b-16e-instruct"))[0]).toBe("workersai.chat");
   });
 });
 

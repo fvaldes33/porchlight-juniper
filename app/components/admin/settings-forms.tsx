@@ -6,6 +6,7 @@ import type { SettingsView } from "~/lib/admin.server";
 import {
   ACCESS_MODE_INFO,
   ACCESS_MODES,
+  ASSISTANT_MODELS,
   SETTINGS_LIMITS,
   NetworkFormSchema,
   caregiverSettingsSchema,
@@ -19,6 +20,7 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
+import { NativeSelect, NativeSelectOption } from "../ui/native-select";
 import { Switch } from "../ui/switch";
 import { usePostedForm } from "./posted-form";
 
@@ -304,26 +306,71 @@ export function CaregiverForm({
 // ---------------------------------------------------------------------------
 // House assistant
 
-export function AssistantForm({ assistant, route }: { assistant: SettingsView["assistant"]; route: FormRoute }) {
+export function AssistantForm({
+  assistant,
+  route,
+  rejection,
+}: {
+  assistant: SettingsView["assistant"];
+  route: FormRoute;
+  rejection?: SettingsRejection;
+}) {
+  const error = rejectionFor(rejection, "set-assistant")?.error;
+  const off = !assistant.available;
   return (
-    <form method="post" action="/admin" className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:flex-row sm:items-center">
+    <form method="post" action="/admin" className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <RouteFields intent="set-assistant" route={route} />
-      <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-foreground text-background">
-        <Bot className="size-5" aria-hidden="true" />
-      </span>
-      <div className="flex-1">
-        <label htmlFor="assistant-enabled" className="font-heading text-xl">
-          Ask the house
-        </label>
-        <p className="text-sm text-muted-foreground">
-          {assistant.available
-            ? "Guests ask questions in plain words and get answers from your guide, nothing else."
-            : "Needs the Workers AI binding (AI in wrangler.jsonc)."}
-        </p>
+      <div className="flex items-center gap-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-foreground text-background">
+          <Bot className="size-5" aria-hidden="true" />
+        </span>
+        <div className="flex-1">
+          <label htmlFor="assistant-enabled" className="font-heading text-xl">
+            Ask the house
+          </label>
+          <p className="text-sm text-muted-foreground">
+            {off
+              ? "Needs the Workers AI binding (AI in wrangler.jsonc)."
+              : "Guests ask questions in plain words and get answers from your guide, nothing else."}
+          </p>
+        </div>
+        <Switch id="assistant-enabled" name="enabled" defaultChecked={assistant.enabled} disabled={off} />
       </div>
-      <div className="flex items-center gap-3">
-        <Switch id="assistant-enabled" name="enabled" defaultChecked={assistant.enabled} disabled={!assistant.available} />
-        <Button type="submit" variant="outline" disabled={!assistant.available}>
+      <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end">
+        <div className="flex flex-1 flex-col gap-1.5">
+          {assistant.pinnedModel ? (
+            <p className="text-sm">
+              <span className="font-medium">Model </span>
+              <code className="font-mono">{assistant.pinnedModel}</code>
+              <span className="text-muted-foreground"> (set by AI_MODEL in wrangler.jsonc)</span>
+            </p>
+          ) : (
+            <>
+              <label htmlFor="assistant-model" className="text-sm font-medium">
+                Model
+              </label>
+              <NativeSelect
+                id="assistant-model"
+                name="model"
+                defaultValue={assistant.model}
+                disabled={off}
+                aria-invalid={error ? true : undefined}
+                className="w-full sm:max-w-xs"
+              >
+                {ASSISTANT_MODELS.map((model) => (
+                  <NativeSelectOption key={model.id} value={model.id}>
+                    {model.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">
+                Also used by the editor&apos;s assistant and the setup interview. GPT and Claude spend your AI Gateway credits.
+              </p>
+            </>
+          )}
+          {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
+        </div>
+        <Button type="submit" variant="outline" disabled={off} className="self-end">
           Save
         </Button>
       </div>

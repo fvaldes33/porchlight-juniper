@@ -27,9 +27,6 @@ import { systemPrompt, type HouseKnowledge } from "./knowledge.server";
 import { askTools } from "./tools.server";
 import type { AskUIMessage } from "./types";
 
-/** A good tool-calling model on Workers AI; override with AI_MODEL. */
-export const DEFAULT_ASK_MODEL = "@cf/zai-org/glm-5.3";
-
 export interface AskEnv extends SettingsEnv {
   AI?: Ai;
   AI_MODEL?: string;
@@ -50,20 +47,24 @@ export function isHouseAssistantOn(env: AskEnv, settings: Pick<Settings, "assist
 }
 
 /**
- * The model every assistant uses: AI_MODEL, optionally through AI_GATEWAY_ID.
+ * The model every assistant uses: AI_MODEL when the Worker sets it (any id),
+ * otherwise the one picked in Settings (`ASSISTANT_MODELS`), otherwise GLM.
  * A Workers AI id (`@cf/...`) runs on Workers AI; a catalog slug
- * (`anthropic/claude-...`, `openai/gpt-...`, `google/gemini-...`) goes
- * through AI Gateway on the same binding, paid with the account's Unified
- * Billing credits, no provider key. The plugins read each vendor's own reply
- * format (Anthropic's is passed through as is; the rest arrive OpenAI-shaped).
+ * (`anthropic/claude-...`, `openai/gpt-...`) goes through AI Gateway on the
+ * same binding, paid with the account's Unified Billing credits, no provider
+ * key. The plugins read each vendor's own reply format (Anthropic's is passed
+ * through as is; the rest arrive OpenAI-shaped).
  */
-export function assistantModel(ai: Ai, env: Pick<AskEnv, "AI_MODEL" | "AI_GATEWAY_ID">) {
+export async function assistantModel(ai: Ai, env: Pick<AskEnv, "AI_MODEL" | "AI_GATEWAY_ID" | "DB">) {
   const workersai = createWorkersAI({
     binding: ai,
     providers: [openai, anthropic],
     ...(env.AI_GATEWAY_ID ? { gateway: { id: env.AI_GATEWAY_ID } } : {}),
   });
-  return workersai(env.AI_MODEL?.trim() || DEFAULT_ASK_MODEL);
+  const pinned = env.AI_MODEL?.trim();
+  if (pinned) return workersai(pinned);
+  const settings = await loadSettings(env);
+  return workersai(settings.assistant.model);
 }
 
 const text = (body: string, status: number) =>
@@ -126,7 +127,7 @@ export async function handleAsk(
   if (!last || last.role !== "user") return text("Bad request", 400);
   if (messages.some((m) => m.role === "user" && userText(m).length > ASK_LIMITS.question)) return text("That question is too long.", 413);
 
-  const model = assistantModel(env.AI, env);
+  const model = await assistantModel(env.AI, env);
 
   const stream = createUIMessageStream<AskUIMessage>({
     execute: async ({ writer }) => {

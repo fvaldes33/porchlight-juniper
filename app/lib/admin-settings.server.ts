@@ -6,7 +6,7 @@
  *   add-network     label, entry          -> networks (canonical entry, no duplicates)
  *   remove-network  id
  *   set-caregiver   enabled, pin, confirm -> caregiver guide on/off and its PIN
- *   set-assistant   enabled               -> the house assistant on/off
+ *   set-assistant   enabled, model        -> the house assistant on/off and its model
  *   setup-house     title, wifi.*         -> the guest guide's title and Wi-Fi card
  *   setup-content   choice                -> sample guides, blank guides, or the interview
  *   finish-setup                          -> setup_complete = true: the guide opens
@@ -20,6 +20,7 @@ import { SetupHouseSchema } from "~/content/schema";
 import { defaultGuide, readGuide, writeGuide, type ContentBucket } from "./content-store.server";
 import {
   AccessModeSchema,
+  AssistantModelSchema,
   caregiverSettingsSchema,
   ContentStartSchema,
   NetworkFormSchema,
@@ -140,7 +141,16 @@ export async function settingsAction(intent: string, form: URLSearchParams, env:
     }
 
     case "set-assistant": {
-      await saveSettings(withDb, { assistantEnabled: isOn(form.get("enabled")) });
+      const assistantEnabled = isOn(form.get("enabled"));
+      // No model field when AI_MODEL pins it: the switch alone is saved.
+      const postedModel = form.get("model");
+      if (postedModel === null) {
+        await saveSettings(withDb, { assistantEnabled });
+        return after(form);
+      }
+      const model = AssistantModelSchema.safeParse(postedModel);
+      if (!model.success) return reject(intent, form, "Pick one of the listed models.", { model: "Pick one of the listed models." });
+      await saveSettings(withDb, { assistantEnabled, assistantModel: model.data });
       return after(form);
     }
 

@@ -67,7 +67,7 @@ export function SettingsPanel({
         </Block>
 
         <Block id="assistant" title="House assistant">
-          <AssistantForm assistant={settings.assistant} route={ROUTE} />
+          <AssistantForm assistant={settings.assistant} route={ROUTE} rejection={rejection} />
         </Block>
 
         <Block

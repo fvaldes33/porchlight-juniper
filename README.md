@@ -52,7 +52,7 @@ bunx wrangler r2 bucket create porchlight-content
 bunx wrangler secret put SESSION_SECRET   # e.g. `openssl rand -hex 32`
 bunx wrangler secret put ADMIN_PIN        # a long passphrase for /admin
 
-bun run deploy                            # builds, deploys (creating the D1 database), migrates it
+bun run deploy                            # builds, migrates, deploys (creating the D1 database the first time)
 ```
 
 Then open `/admin` and follow the wizard:
@@ -104,7 +104,7 @@ On top of that, the caregiver guide and `/admin` each have their own code, and y
 
 ## Configuration
 
-Site settings (the access mode, home networks, the caregiver guide and its code, the assistant switch) live in D1 and are edited in `/admin`. What stays in the deploy config:
+Site settings (the access mode, home networks, the caregiver guide and its code, the assistant switch and model) live in D1 and are edited in `/admin`. What stays in the deploy config:
 
 | Name | Kind | What it does |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ Site settings (the access mode, home networks, the caregiver guide and its code,
 | `DB` | D1 binding | Settings and stays. Created on the first deploy; schema in `app/db/schema.ts`. |
 | `CONTENT_BUCKET` | R2 binding | Where the guides and photos live. |
 | `AI` | Workers AI binding | The assistants. Remove the `ai` block or set `ASK_ASSISTANT=off` to turn them off. |
-| `AI_MODEL` | var | The model for all three assistants. A Workers AI model with tool calling (default `@cf/zai-org/glm-5.3`), or a catalog model such as `anthropic/claude-haiku-5.5` or `openai/gpt-6-luna` (see [Choosing a model](#choosing-a-model)). |
+| `AI_MODEL` | var | Optional. Overrides the model picked in Settings with any Workers AI or catalog model id (see [Choosing a model](#choosing-a-model)). |
 | `AI_GATEWAY_ID` | var | Route the assistants through an [AI Gateway](https://developers.cloudflare.com/ai-gateway/) for logs, caching and spend limits. |
 | `ASK_LIMITER`, `PIN_LIMITER` | rate limit bindings | Per-IP limits for the assistants (20/min) and PIN attempts (10/min per area). |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | var, secret | Optional [Turnstile](https://developers.cloudflare.com/turnstile/) on the PIN forms. Worth it in the link and public modes. With it on, unlocking needs JavaScript. |
@@ -132,7 +132,7 @@ Open `/admin` and enter the admin PIN. The sidebar has four views:
 - **Edit guide.** Guest and caregiver tabs: titles, Wi-Fi, the emergency address, and sections. Each section has a title, URL id, icon, summary, a body you edit in a rich-text editor with a small toolbar and Markdown shortcuts (headings, lists, checklists, links; tables keep working). It's stored as Markdown, and raw HTML is never rendered, quick facts, and photos. Drag sections and facts to reorder them. **Save changes** validates everything on the server and goes live right away; if something is wrong, nothing is saved and the problems are highlighted.
 - **Stays.** Private links for the "Home network + private links" mode.
 - **Welcome sign.** A printable page with a Wi-Fi QR code (phones offer to join) and a QR code for the guide, or for one stay's private link.
-- **Settings.** Who can open the guide, home networks, the caregiver guide and its code, the assistant switch.
+- **Settings.** Who can open the guide, home networks, the caregiver guide and its code, the assistant switch and its model.
 
 **Tell it what changed.** Above the editor, describe a change in plain words ("add a section about the laundry room…", "the Wi-Fi password is now …"). The assistant sends back structured edits (update, add or remove a section, replace quick facts, change settings). The server applies them to a copy of your current draft, checks the result with the same rules as a save, and loads it into the editor as unsaved changes. Review it, then **Save** or **Undo**. It never saves on its own and never touches photos.
 
@@ -157,16 +157,15 @@ The guest assistant (`/ask`) only ever sees the guest guide. The caregiver assis
 
 ### Choosing a model
 
-"Ask the house", the editor's assistant and the setup interview all use one model, set by `AI_MODEL`.
+"Ask the house", the editor's assistant and the setup interview all use one model. Pick it in **Settings → House assistant**:
 
-- **Leave it unset** for `@cf/zai-org/glm-5.3` on Workers AI. It handles the tools well and fits in the free daily allowance.
-- **Any other Workers AI model** with tool calling works too: give its `@cf/...` id.
-- **Claude, GPT, Gemini and the rest** of [Cloudflare's model catalog](https://developers.cloudflare.com/ai/models/) work through the same `AI` binding: set `AI_MODEL` to the catalog name, for example `anthropic/claude-haiku-5.5` or `openai/gpt-6-luna`. These go through [AI Gateway](https://developers.cloudflare.com/ai-gateway/) and are paid from your account's [Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/) credits (the provider's price plus a 5% fee on credit purchases), so there's still no provider API key. Load credits under **AI Gateway** in the dashboard first; without them every answer fails with "Insufficient unified billing credits" in the Worker's logs. Requests use your account's `default` gateway unless `AI_GATEWAY_ID` names another.
+- **GLM 5.3** on Workers AI (the default). It handles the tools well and fits in the free daily allowance.
+- **GPT-6 Luna** or **Claude Haiku 5.5**, from [Cloudflare's model catalog](https://developers.cloudflare.com/ai/models/). They run through the same `AI` binding via [AI Gateway](https://developers.cloudflare.com/ai-gateway/), so there's no provider API key, and they're paid from your account's [Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/) credits (the provider's price plus a 5% fee on credit purchases). Load credits under **AI Gateway** in the dashboard first; without them the assistants stop answering and the Worker's logs say "Insufficient unified billing credits". Requests use your account's `default` gateway unless `AI_GATEWAY_ID` names another.
 
-Set it in your copy's `wrangler.jsonc`, so every deploy keeps it (a variable added only in the dashboard is replaced on the next deploy):
+The list only has models tested with the assistants' tools. To use any other Workers AI (`@cf/...`) or catalog model, set `AI_MODEL` in your copy's `wrangler.jsonc`. It overrides the setting, and Settings shows it instead of the list:
 
 ```jsonc
-"vars": { "AI_MODEL": "anthropic/claude-haiku-5.5" }
+"vars": { "AI_MODEL": "google/gemini-3.6-flash" }
 ```
 
 ## Security model

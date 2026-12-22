@@ -44,7 +44,7 @@ import {
 } from "./pin-gate.server";
 import { ADMIN_SESSION } from "./session.server";
 import { turnstileSiteKey } from "./turnstile.server";
-import type { AccessMode, SettingsRejection } from "./settings-form";
+import type { AccessMode, AssistantModelId, SettingsRejection } from "./settings-form";
 import { importEnvSettings, isCaregiverOn, loadSettings, type Network, type Settings, type SettingsEnv } from "./settings.server";
 import { StayFormSchema, type StayFormInput } from "./stay-form";
 import {
@@ -63,6 +63,7 @@ export interface AdminEnv extends PinGuardEnv, SettingsEnv, AccessJwtEnv {
   SESSION_SECRET?: string;
   CONTENT_BUCKET?: ContentBucket & MediaBucket;
   AI?: unknown;
+  AI_MODEL?: string;
 }
 
 export const ADMIN_NOT_CONFIGURED_MESSAGE = "Editor not configured";
@@ -104,7 +105,8 @@ export interface SettingsView {
   mode: AccessMode;
   networks: Network[];
   caregiver: { enabled: boolean; hasPin: boolean };
-  assistant: { enabled: boolean; available: boolean };
+  /** `pinnedModel`: AI_MODEL is set, so the model isn't picked here. */
+  assistant: { enabled: boolean; available: boolean; model: AssistantModelId; pinnedModel: string | null };
   /** The admin's own network right now, as a home-network entry, and whether the guide already lets it in. */
   here: { entry: string | null; saved: boolean };
   /** Deploy-level protections (Worker secrets/vars, shown read-only). */
@@ -147,7 +149,12 @@ function settingsView(request: Request, env: AdminEnv, settings: Settings): Sett
     mode: settings.accessMode,
     networks: settings.networks,
     caregiver: { enabled: settings.caregiver.enabled, hasPin: settings.caregiver.pin !== null },
-    assistant: { enabled: settings.assistant.enabled, available: env.AI !== undefined },
+    assistant: {
+      enabled: settings.assistant.enabled,
+      available: env.AI !== undefined,
+      model: settings.assistant.model,
+      pinnedModel: env.AI_MODEL?.trim() || null,
+    },
     here: { entry: hereEntry, saved: hereEntry !== null && settings.networks.some((network) => network.entry === hereEntry) },
     hardening: { turnstile: turnstileSiteKey(env) !== null, cloudflareAccess: accessJwtConfig(env) !== null },
   };

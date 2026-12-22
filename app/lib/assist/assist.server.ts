@@ -235,7 +235,7 @@ export async function handleAssist(request: Request, env: AssistEnv): Promise<Re
   }
 
   const current: Guides = { guest: guest.guide, caregiver: caregiver.guide };
-  const model = assistantModel(env.AI, env);
+  const model = await assistantModel(env.AI, env);
   const system = systemPrompt(current);
 
   let outcome: DraftOutcome;

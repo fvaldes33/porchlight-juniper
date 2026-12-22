@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { database } from "../app/db/index.server";
 import { settings as settingsTable } from "../app/db/schema";
 import { adminAction, adminLoader, type AdminEnv } from "../app/lib/admin.server";
+import { assistantModel } from "../app/lib/ask/ask.server";
 import { caregiverAction, isCaregiverUnlocked } from "../app/lib/caregiver.server";
 import { readGuide } from "../app/lib/content-store.server";
 import {
@@ -248,5 +249,39 @@ describe("/admin settings posts", () => {
     await site.post({ intent: "set-assistant", enabled: "false" });
     const loaded = await site.load();
     expect(loaded.settings.assistant.enabled).toBe(false);
+  });
+
+  test("the assistant's model is stored, and every assistant uses it", async () => {
+    const site = await freshSite();
+    const before = await site.load();
+    expect(before.settings.assistant.model).toBe("@cf/zai-org/glm-5.3");
+
+    await site.post({ intent: "set-assistant", enabled: "true", model: "openai/gpt-6-luna" });
+    const loaded = await site.load();
+    expect(loaded.settings.assistant).toMatchObject({ enabled: true, model: "openai/gpt-6-luna", pinnedModel: null });
+    const model = (await assistantModel({} as Ai, site.env)) as unknown as { modelId: string };
+    expect(model.modelId).toBe("gpt-6-luna");
+
+    // Switching the assistant off from a form without the model keeps it.
+    await site.post({ intent: "set-assistant", enabled: "false" });
+    const off = await site.load();
+    expect(off.settings.assistant).toMatchObject({ enabled: false, model: "openai/gpt-6-luna" });
+  });
+
+  test("only listed models can be picked", async () => {
+    const site = await freshSite();
+    const rejected = await site.post({ intent: "set-assistant", enabled: "true", model: "anthropic/claude-opus-5.6" });
+    expect(statusOf(rejected)).toBe(400);
+    const loaded = await site.load();
+    expect(loaded.settings.assistant.model).toBe("@cf/zai-org/glm-5.3");
+  });
+
+  test("AI_MODEL wins over the setting", async () => {
+    const site = await freshSite({ AI_MODEL: "anthropic/claude-haiku-5.5" });
+    await site.post({ intent: "set-assistant", enabled: "true", model: "openai/gpt-6-luna" });
+    const loaded = await site.load();
+    expect(loaded.settings.assistant.pinnedModel).toBe("anthropic/claude-haiku-5.5");
+    const model = (await assistantModel({} as Ai, site.env)) as unknown as { modelId: string };
+    expect(model.modelId).toBe("claude-haiku-5.5");
   });
 });
